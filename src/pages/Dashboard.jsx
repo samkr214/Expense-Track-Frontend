@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useCallback } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { getExpenses } from "../api";
+import { useRealtimeExpenses } from "../hooks/useRealtimeExpenses";
 
 function Dashboard() {
     const navigate = useNavigate();
@@ -10,58 +11,62 @@ function Dashboard() {
     const [error, setError] = useState("");
 
     const token = localStorage.getItem("expenseToken");
+
     const user = JSON.parse(
-        localStorage.getItem("expenseUser")
+        localStorage.getItem("expenseUser") || "null"
     );
 
-    useEffect(() => {
-
-        async function loadExpenses() {
-
-            try {
-
-                setLoading(true);
-                setError("");
-
-                const data = await getExpenses(token);
-
-                setExpenses(data);
-
-            } catch (error) {
-
-                setError(error.message);
-
-            } finally {
-
-                setLoading(false);
-
-            }
-        }
-
-        if (token) {
-            loadExpenses();
-        } else {
-            setLoading(false);
+    // Fetch expenses
+    const refreshExpenses = useCallback(async () => {
+        if (!token) {
             setError("You are not logged in.");
+            setLoading(false);
+            return;
         }
 
+        try {
+            setError("");
+
+            const data = await getExpenses(token);
+
+            setExpenses(data);
+        } catch (error) {
+            setError(error.message);
+        }
     }, [token]);
 
+    // Initial expense loading
+    useEffect(() => {
+        async function loadInitialExpenses() {
+            setLoading(true);
+
+            await refreshExpenses();
+
+            setLoading(false);
+        }
+
+        loadInitialExpenses();
+    }, [refreshExpenses]);
+
+    // Real-time Socket.IO connection
+    const connectionStatus = useRealtimeExpenses(
+        token,
+        refreshExpenses
+    );
 
     // Logout
     function handleLogout() {
         localStorage.removeItem("expenseToken");
         localStorage.removeItem("expenseUser");
+
         navigate("/login");
     }
 
-
-    // Calculate total
+    // Calculate total expenses
     const totalExpenses = expenses.reduce(
         (total, expense) => total + Number(expense.amount),
         0
     );
-
 
     // Current month total
     const currentMonth = new Date().getMonth();
@@ -69,20 +74,17 @@ function Dashboard() {
 
     const monthlyExpenses = expenses
         .filter((expense) => {
-
             const expenseDate = new Date(expense.date);
 
             return (
                 expenseDate.getMonth() === currentMonth &&
                 expenseDate.getFullYear() === currentYear
             );
-
         })
         .reduce(
             (total, expense) => total + Number(expense.amount),
             0
         );
-
 
     return (
         <div className="dashboard">
@@ -94,6 +96,22 @@ function Dashboard() {
 
                     <p>
                         Welcome, {user?.name || "User"} 👋
+                    </p>
+
+                    <p>
+                        Real-Time Status:{" "}
+                        <strong
+                            style={{
+                                color:
+                                    connectionStatus === "Connected"
+                                        ? "green"
+                                        : connectionStatus === "Disconnected"
+                                        ? "red"
+                                        : "orange"
+                            }}
+                        >
+                            {connectionStatus}
+                        </strong>
                     </p>
                 </div>
 
@@ -118,7 +136,6 @@ function Dashboard() {
 
             </header>
 
-
             <main>
 
                 {/* SUMMARY CARDS */}
@@ -126,39 +143,30 @@ function Dashboard() {
                 <div className="summary-grid">
 
                     <div className="summary-card">
-
                         <span>Total Expenses</span>
 
                         <h2>
                             ₹{totalExpenses.toFixed(2)}
                         </h2>
-
                     </div>
 
-
                     <div className="summary-card">
-
                         <span>This Month</span>
 
                         <h2>
                             ₹{monthlyExpenses.toFixed(2)}
                         </h2>
-
                     </div>
 
-
                     <div className="summary-card">
-
                         <span>Total Records</span>
 
                         <h2>
                             {expenses.length}
                         </h2>
-
                     </div>
 
                 </div>
-
 
                 {/* RECENT EXPENSES */}
 
@@ -174,13 +182,11 @@ function Dashboard() {
 
                     </div>
 
-
                     {loading && (
                         <div className="loading">
                             Loading expenses...
                         </div>
                     )}
-
 
                     {error && (
                         <div className="error-message">
@@ -188,11 +194,9 @@ function Dashboard() {
                         </div>
                     )}
 
-
                     {!loading &&
                         !error &&
                         expenses.length === 0 && (
-
                             <div className="empty-state">
 
                                 <h3>
@@ -211,7 +215,6 @@ function Dashboard() {
                         )
                     }
 
-
                     {!loading &&
                         !error &&
                         expenses.length > 0 && (
@@ -228,7 +231,6 @@ function Dashboard() {
                                         >
 
                                             <div>
-
                                                 <h3>
                                                     {expense.title}
                                                 </h3>
@@ -238,7 +240,6 @@ function Dashboard() {
                                                     {" • "}
                                                     {expense.date}
                                                 </p>
-
                                             </div>
 
                                             <strong>

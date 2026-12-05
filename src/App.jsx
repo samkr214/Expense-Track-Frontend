@@ -19,12 +19,10 @@ function App() {
       <Routes>
 
 
-
 <Route
   path="/"
-  element={<Login />}
+  element={<h1>ExpenseTrack</h1>}
 />
-
         <Route
           path="/expenses"
           element={
